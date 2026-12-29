@@ -9,6 +9,13 @@ use leopardwm_ipc::IpcResponse;
 use leopardwm_platform_win32::MonitorId;
 use std::time::{Duration, Instant};
 
+/// Refuse repeated restore attempts until a non-zoomed event is seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StripZoom {
+    Pending(bool),
+    Refused,
+}
+
 struct Slot {
     monitor: MonitorId,
     index: usize,
@@ -84,6 +91,113 @@ impl Slot {
 }
 
 impl AppState {
+    /// The native maximize button and a title-bar double click both set
+    /// IsZoomed. A zoomed HWND ignores tiled placements, so first restore it
+    /// without activating it. Only commit the new width on confirmed success.
+    pub(crate) fn request_strip_zoom(
+        &mut self,
+        hwnd: u64,
+        queue: &mut impl FnMut(u64) -> Result<bool, leopardwm_platform_win32::Win32Error>,
+        is_maximized: &mut impl FnMut(u64) -> bool,
+    ) -> bool {
+        if !self.stacked_lab
+            || self.paused
+            || self.overview_open
+            || self.display_change_pending
+            || self.drag_state.is_some()
+            || self.resize_hwnd.is_some()
+            || self.is_application_fullscreen(hwnd)
+            || self.pending_maximized_admission_restores.contains(&hwnd)
+        {
+            return false;
+        }
+        if !is_maximized(hwnd) {
+            self.strip_zoom_requests.remove(&hwnd);
+            return false;
+        }
+        let Some((monitor, index)) = self.find_window_workspace(hwnd) else {
+            return false;
+        };
+        let ws = &self.workspaces[&monitor][index];
+        if index != self.active_workspace_idx(monitor)
+            || ws.is_fullscreen()
+            || ws.is_minimized(hwnd)
+            || ws.is_floating(hwnd)
+            || self.strip_zoom_requests.contains_key(&hwnd)
+        {
+            return false;
+        }
+        // A foreground change can arrive just after the maximize notification.
+        // Do not select an unrelated window that zoomed in the background.
+        if ws.focused_visible_window() != Some(hwnd) && self.lab_foreground() != Some(hwnd) {
+            return false;
+        }
+        let enabled = !ws.strip_maximized();
+        self.post_admission_maximize_restore_eligible.remove(&hwnd);
+        self.observe_tiled_window_maximized(hwnd);
+        if !self.queue_maximized_admission_restore(hwnd, Instant::now(), queue, is_maximized)
+            || !self.pending_maximized_admission_restores.contains(&hwnd)
+        {
+            self.strip_zoom_requests.insert(hwnd, StripZoom::Refused);
+            return false;
+        }
+        self.strip_zoom_requests
+            .insert(hwnd, StripZoom::Pending(enabled));
+        let _ = self.workspaces.get_mut(&monitor).unwrap()[index].focus_window(hwnd);
+        true
+    }
+
+    /// Called only after the existing managed-lifetime check. Never refocus
+    /// the old HWND here: an arrow or a workspace swap may already have won.
+    pub(crate) fn finish_strip_zoom(&mut self, hwnd: u64, still_zoomed: bool) {
+        let Some(StripZoom::Pending(enabled)) = self.strip_zoom_requests.remove(&hwnd) else {
+            return;
+        };
+        if still_zoomed {
+            self.strip_zoom_requests.insert(hwnd, StripZoom::Refused);
+            return;
+        }
+        if self.paused || self.is_application_fullscreen(hwnd) {
+            return;
+        }
+        let Some((monitor, index)) = self.find_window_workspace(hwnd) else {
+            return;
+        };
+        let width = self.viewport_width_for(monitor);
+        let ws = &mut self.workspaces.get_mut(&monitor).unwrap()[index];
+        if !ws.is_fullscreen() && !ws.is_floating(hwnd) && !ws.is_minimized(hwnd) {
+            ws.set_strip_maximized(enabled, width);
+        }
+    }
+
+    /// A key can outrun the window-location event, especially during a resize.
+    pub(crate) fn check_zoom_before_scrolling(&mut self) {
+        let Some(hwnd) = self
+            .focused_workspace()
+            .and_then(Workspace::focused_visible_window)
+        else {
+            return;
+        };
+        if self.native_window_is_maximized(hwnd) {
+            self.request_strip_zoom(
+                hwnd,
+                &mut leopardwm_platform_win32::queue_maximized_window_restore,
+                &mut leopardwm_platform_win32::is_window_maximized,
+            );
+        }
+    }
+
+    fn lab_foreground(&self) -> Option<u64> {
+        #[cfg(test)]
+        {
+            self.injected_foreground_hwnd.flatten()
+        }
+        #[cfg(not(test))]
+        {
+            leopardwm_platform_win32::get_foreground_window()
+        }
+    }
+
     fn stacked_pair(&self) -> Option<[MonitorId; 2]> {
         stacked::vertical_pair(self.monitors.values().map(|m| (m.id, m.rect)))
     }
@@ -160,11 +274,9 @@ impl AppState {
     /// The old foreground may now be active *upstairs*, so the usual release
     /// of parked windows alone is insufficient for an empty lower workspace.
     fn focus_empty_lower_monitor(&mut self) {
-        #[cfg(test)]
-        let foreground = self.injected_foreground_hwnd.flatten();
-        #[cfg(not(test))]
-        let foreground = leopardwm_platform_win32::get_foreground_window();
-        let Some(hwnd) = foreground else { return };
+        let Some(hwnd) = self.lab_foreground() else {
+            return;
+        };
         if self
             .find_window_workspace(hwnd)
             .is_some_and(|(m, _)| m != self.focused_monitor)
@@ -376,6 +488,29 @@ mod tests {
         assert!(config.validate().is_empty());
         let resolved = crate::hotkey_resolution::resolve_hotkeys(&config.hotkeys);
         assert!(resolved.issues.is_empty(), "{:?}", resolved.issues);
+        assert!(resolved.bindings.iter().any(|b| b.executable
+            && b.binding == "Ctrl+Alt+M"
+            && b.command == IpcCommand::MaximizeColumn));
+        assert!(config.layout.single_column_full_width);
+        assert!(!config.layout.center_past_edges);
+        assert_eq!(
+            config.layout.centering_mode,
+            crate::config::CenteringModeConfig::JustInView
+        );
+        for (scale, gap, margin) in [(1.0, 8, 16), (1.25, 10, 20), (1.5, 12, 24)] {
+            let layout = ScaledLayoutParams::from_config(
+                &config.layout,
+                &config.appearance,
+                scale,
+                3440,
+                false,
+            );
+            assert_eq!(layout.default_column_width * 2 + gap, 3440);
+            assert_eq!(
+                (layout.outer_gap_top, layout.outer_gap_bottom),
+                (margin, margin)
+            );
+        }
         for modifier in ["Win", "Ctrl+Alt"] {
             for (key, cmd) in [
                 ("Up", IpcCommand::SwapVerticalWorkspaces),

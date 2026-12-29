@@ -483,6 +483,7 @@ pub(crate) struct AppState {
     pub(crate) platform_config: PlatformConfig,
     pub(crate) config: Config,
     pub(crate) stacked_lab: bool,
+    pub(crate) strip_zoom_requests: HashMap<u64, crate::stacked::StripZoom>,
     /// Allow live windows to cross the shared edge only during a vertical exchange.
     pub(crate) vertical_slide: bool,
     pub(crate) last_swap_scroll: Option<std::time::Instant>,
@@ -1176,6 +1177,7 @@ impl AppState {
             platform_config: PlatformConfig::default(),
             config,
             stacked_lab: config::stacked_profile_path().is_some(),
+            strip_zoom_requests: HashMap::new(),
             vertical_slide: false,
             last_swap_scroll: None,
             compiled_rules,

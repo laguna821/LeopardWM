@@ -600,3 +600,102 @@ fn test_pending_maximized_admission_outlasts_grace_without_user_maximize_cleanup
         1
     );
 }
+
+#[test]
+fn lab_user_maximize_toggles_once_after_windows_confirms_restore() {
+    let mut state = admit_unmaximized_for_late_maximize(Some(10));
+    state.stacked_lab = true;
+    for enabled in [true, false] {
+        let mut queued = 0;
+        for _ in 0..3 {
+            state.on_window_moved_or_resized_with_native_ops(
+                100,
+                false,
+                || Some(11),
+                |_| {
+                    queued += 1;
+                    Ok(true)
+                },
+                |_| true,
+            );
+        }
+        assert_eq!(queued, 1);
+        assert_ne!(
+            state.focused_workspace().unwrap().strip_maximized(),
+            enabled
+        );
+        complete_late_maximize_restore(&mut state);
+        let ws = state.focused_workspace().unwrap();
+        assert_eq!(ws.strip_maximized(), enabled);
+        assert!(!ws.is_fullscreen());
+        assert!(state.strip_zoom_requests.is_empty());
+    }
+}
+
+#[test]
+fn lab_restore_does_not_steal_focus_from_a_faster_arrow_or_accept_a_stale_token() {
+    let mut state = admit_unmaximized_for_late_maximize(Some(10));
+    state.stacked_lab = true;
+    state.on_window_moved_or_resized_with_native_ops(
+        100,
+        false,
+        || Some(12),
+        |_| Ok(true),
+        |_| true,
+    );
+    state
+        .focused_workspace_mut()
+        .unwrap()
+        .insert_window(101, None)
+        .unwrap();
+    state.handle_window_event(WindowEvent::MaximizedAdmissionRestored {
+        window_id: 100,
+        managed_lifetime_token: state.managed_lifetime_tokens[&100].wrapping_add(1),
+        still_maximized: false,
+    });
+    assert!(!state.focused_workspace().unwrap().strip_maximized());
+    assert!(state.pending_maximized_admission_restores.contains(&100));
+    complete_late_maximize_restore(&mut state);
+    let ws = state.focused_workspace().unwrap();
+    assert!(ws.strip_maximized());
+    assert_eq!(ws.focused_visible_window(), Some(101));
+}
+
+#[test]
+fn lab_declined_restores_do_not_loop_or_change_widths() {
+    let mut state = admit_unmaximized_for_late_maximize(Some(10));
+    state.stacked_lab = true;
+    state.on_window_moved_or_resized_with_native_ops(
+        100,
+        false,
+        || Some(12),
+        |_| Ok(true),
+        |_| true,
+    );
+    state.handle_window_event(WindowEvent::MaximizedAdmissionRestored {
+        window_id: 100,
+        managed_lifetime_token: state.managed_lifetime_tokens[&100],
+        still_maximized: true,
+    });
+    assert!(!state.focused_workspace().unwrap().strip_maximized());
+    assert!(!state.request_strip_zoom(100, &mut |_| panic!("restore loop"), &mut |_| true));
+    assert!(!state.request_strip_zoom(100, &mut |_| panic!("already restored"), &mut |_| false));
+    assert!(state.request_strip_zoom(100, &mut |_| Ok(true), &mut |_| true));
+}
+
+#[test]
+fn lab_startup_self_maximize_keeps_normal_layout() {
+    let mut state = admit_unmaximized_for_late_maximize(Some(10));
+    state.stacked_lab = true;
+    state.on_window_moved_or_resized_with_native_ops(
+        100,
+        false,
+        || Some(10),
+        |_| Ok(true),
+        |_| true,
+    );
+    assert!(state.pending_maximized_admission_restores.contains(&100));
+    assert!(state.strip_zoom_requests.is_empty());
+    complete_late_maximize_restore(&mut state);
+    assert!(!state.focused_workspace().unwrap().strip_maximized());
+}

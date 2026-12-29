@@ -161,6 +161,7 @@ impl AppState {
         self.pending_inactive_workspace_parks.remove(&hwnd);
         self.size_ignored_windows.remove(&hwnd);
         self.pending_maximized_admission_restores.remove(&hwnd);
+        self.strip_zoom_requests.remove(&hwnd);
         self.defocused_maximized_restore_attempts.remove(&hwnd);
         if let Some(intent) = self.defocused_maximized_restore_intents.remove(&hwnd) {
             intent.revoke();

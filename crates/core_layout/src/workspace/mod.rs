@@ -123,6 +123,10 @@ pub struct Workspace {
     pub(crate) fit_unfocused: bool,
     #[serde(skip)]
     pub(crate) single_column_full_width: bool,
+    /// Temporary full-width navigation. Keep each column's requested width
+    /// intact and continue using the normal work area, gaps and scrolling.
+    #[serde(skip)]
+    pub(crate) strip_maximized: bool,
     /// Pixels reserved at the top of each Tabbed column for the tab strip
     /// overlay. The daemon sets this from `appearance.tab_strip_height` scaled
     /// by the focused monitor's DPI so the strip has room to render above
@@ -300,6 +304,7 @@ impl Default for Workspace {
             center_columns: CenterColumns::Off,
             fit_unfocused: false,
             single_column_full_width: false,
+            strip_maximized: false,
             tab_strip_reserve_px: 0,
         }
     }
@@ -989,6 +994,21 @@ impl Workspace {
 
     pub fn single_column_full_width(&self) -> bool {
         self.single_column_full_width
+    }
+
+    pub fn strip_maximized(&self) -> bool {
+        self.strip_maximized
+    }
+
+    /// Change the width of every page together. Existing offsets and any
+    /// animation targets were computed with the previous column widths.
+    pub fn set_strip_maximized(&mut self, enabled: bool, viewport_width: i32) {
+        self.stop_animation();
+        self.strip_maximized = enabled;
+        for row_idx in 0..self.rows.len() {
+            self.rows[row_idx].edge_alignment = None;
+            self.ensure_focused_visible_for_row(row_idx, viewport_width);
+        }
     }
 
     /// A column is active when at least one window is not minimized.

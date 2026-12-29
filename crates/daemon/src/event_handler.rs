@@ -934,6 +934,7 @@ impl AppState {
             self.defocused_maximized_restore_attempts.remove(&hwnd);
         }
         if worker_still_maximized {
+            self.finish_strip_zoom(hwnd, true);
             self.window_last_maximized_at
                 .insert(hwnd, std::time::Instant::now());
             if cancelled {
@@ -947,6 +948,7 @@ impl AppState {
             return;
         }
         let still_maximized = is_maximized(hwnd);
+        self.finish_strip_zoom(hwnd, still_maximized);
         let managed_tiled = self
             .find_window_workspace(hwnd)
             .and_then(|(monitor_id, ws_idx)| self.workspaces.get(&monitor_id)?.get(ws_idx))
@@ -4434,6 +4436,12 @@ impl AppState {
                 return;
             }
             ApplicationFullscreenLifecycle::None => {}
+        }
+        if self.stacked_lab
+            && managed_tiled
+            && self.request_strip_zoom(hwnd, &mut queue_maximized_restore, &mut is_maximized)
+        {
+            return;
         }
         if moved_or_resized_decision(lifecycle, self.should_suppress_moved_or_resized(hwnd))
             == MovedOrResizedDecision::Suppress

@@ -213,7 +213,7 @@ impl Workspace {
         column: &Column,
         viewport_width: i32,
     ) -> i32 {
-        let width = if self.single_column_fills(row_idx, column) {
+        let width = if self.strip_maximized || self.single_column_fills(row_idx, column) {
             self.visible_width(viewport_width)
         } else {
             column.width

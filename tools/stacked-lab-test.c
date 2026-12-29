@@ -5,6 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
+#include <dwmapi.h>
 #include <wchar.h>
 #include <stdio.h>
 
@@ -16,12 +17,13 @@ typedef struct {
     int index;
     unsigned int hits;
     HMONITOR display;
+    LONG last_top;
 } Card;
 static Screen screens[2];
 static int count, open_cards;
 static Card cards[6];
 static HANDLE launch;
-static const wchar_t caption[] = L"LeopardWM · 상하 모니터 테스트";
+static const wchar_t caption[] = L"LeopardWM · 상하 모니터 테스트 v2";
 
 static BOOL CALLBACK add_screen(HMONITOR monitor, HDC dc, LPRECT area, LPARAM context) {
     (void)dc;
@@ -98,16 +100,31 @@ static void draw_card(HWND hwnd, Card *card) {
     wchar_t label[96];
     swprintf(label, 96, L"%lc%d", first ? L'A' : L'B', card->index % 3 + 1);
     line(dc, box, h / 6, unit, accent, 700, first ? L"처음 위치  ·  위쪽" : L"처음 위치  ·  아래쪽");
-    line(dc, box, h * 36 / 100, unit * 4, ink, 800, label);
-    line(dc, box, h * 55 / 100, unit * 5 / 4, accent, 700,
+    line(dc, box, h * 33 / 100, unit * 4, ink, 800, label);
+    line(dc, box, h * 48 / 100, unit * 5 / 4, accent, 700,
          lower ? L"현재 아래 모니터" : L"현재 위 모니터");
+    // Show actual visible bounds, excluding the invisible Win32 resize borders.
+    RECT frame;
+    MONITORINFO monitor = {0};
+    monitor.cbSize = sizeof(monitor);
+    if (GetMonitorInfoW(card->display, &monitor) &&
+        SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &frame, sizeof(frame)))) {
+        RECT work = monitor.rcWork;
+        int percent = MulDiv(frame.right - frame.left, 100, max(1, work.right - work.left));
+        swprintf(label, 96, L"너비 %d%%   ·   위 %ld px   ·   아래 %ld px%ls", percent,
+                 frame.top - work.top, work.bottom - frame.bottom,
+                 IsZoomed(hwnd) ? L"   ·   Windows 최대화 중" : L"");
+        line(dc, box, h * 56 / 100, unit * 3 / 4, accent, 400, label);
+    }
     if (active) {
         swprintf(label, 96, L"키보드 입력 중   ·   Enter %u회", card->hits);
     } else {
         swprintf(label, 96, L"대기 중   ·   Enter %u회", card->hits);
     }
     line(dc, box, h * 66 / 100, unit, active ? ink : accent, active ? 700 : 400, label);
-    line(dc, box, h * 82 / 100, unit * 3 / 4, ink, 400,
+    line(dc, box, h * 76 / 100, unit * 3 / 4, ink, 400,
+         L"제목 표시줄 더블클릭 또는 Ctrl + Alt + M   너비 전환");
+    line(dc, box, h * 83 / 100, unit * 3 / 4, ink, 400,
          L"Win + ← →   연속 이동      Win + ↑ ↓   위아래 교환");
     line(dc, box, h * 90 / 100, unit * 3 / 4, ink, 400,
          L"Enter   입력 확인      Esc   테스트 창 모두 닫기");
@@ -149,11 +166,14 @@ static LRESULT CALLBACK card_proc(HWND hwnd, UINT msg, WPARAM key, LPARAM param)
         case WM_SIZE:
             InvalidateRect(hwnd, NULL, FALSE);
             break;
-        case WM_MOVE:
-            if (card->display == MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST))
-                break;
-            InvalidateRect(hwnd, NULL, FALSE);
+        case WM_MOVE: {
+            LONG top = (short)HIWORD(param);
+            if (card->last_top != top || card->display != MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)) {
+                card->last_top = top;
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
             break;
+        }
         case WM_DESTROY:
             if (--open_cards == 0)
                 PostQuitMessage(0);
@@ -212,7 +232,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE prior, PWSTR arguments, int sh
         int slot = (a.right - a.left) / 3;
         int h = a.bottom - a.top;
         wchar_t name[64];
-        swprintf(name, 64, L"%lc%d  |  상하 모니터 테스트", i < 3 ? L'A' : L'B', i % 3 + 1);
+        swprintf(name, 64, L"%lc%d  |  상하 모니터 테스트 v2", i < 3 ? L'A' : L'B', i % 3 + 1);
         cards[i].index = i;
         HWND hwnd = CreateWindowExW(0, cls.lpszClassName, name, WS_OVERLAPPEDWINDOW,
                                     a.left + (i % 3) * slot + 10, a.top + h / 10, slot - 20, h * 8 / 10,

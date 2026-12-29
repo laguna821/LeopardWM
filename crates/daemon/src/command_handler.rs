@@ -1153,6 +1153,7 @@ impl AppState {
                 return IpcResponse::Ok;
             }
             self.select_lower_strip();
+            self.check_zoom_before_scrolling();
         }
         if is_focus_navigation(&cmd) {
             self.pending_sticky_refocus = None;
@@ -1366,11 +1367,7 @@ impl AppState {
             IpcCommand::AlignColumnRight => self.execute_workspace_command(false, false, |ws, vw| {
                 ws.align_focused_column_animated(ColumnAlignment::Right, vw);
             }),
-            IpcCommand::MaximizeColumn => self.execute_workspace_command(true, false, |ws, vw| {
-                let entering = ws.toggle_maximize_column(vw);
-                ws.center_focused_column_animated(vw);
-                info!("Maximize column: {}", if entering { "on" } else { "off" });
-            }),
+            IpcCommand::MaximizeColumn => self.handle_maximize_column(),
             IpcCommand::EqualizeColumnWidths => {
                 self.execute_workspace_command(true, false, |ws, vw| {
                     ws.equalize_column_widths(vw);
@@ -1809,6 +1806,21 @@ impl AppState {
         let _ = self.config.save();
         info!("New-window placement set to {:?}", next);
         IpcResponse::Ok
+    }
+
+    fn handle_maximize_column(&mut self) -> IpcResponse {
+        let stacked = self.stacked_lab;
+        self.execute_workspace_command(true, false, |ws, vw| {
+            if stacked {
+                if ws.focused_visible_window().is_some() && !ws.is_fullscreen() {
+                    ws.set_strip_maximized(!ws.strip_maximized(), vw);
+                }
+            } else {
+                let entering = ws.toggle_maximize_column(vw);
+                ws.center_focused_column_animated(vw);
+                info!("Maximize column: {}", if entering { "on" } else { "off" });
+            }
+        })
     }
 
     fn handle_toggle_fullscreen(&mut self) -> IpcResponse {
