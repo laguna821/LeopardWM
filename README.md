@@ -4,6 +4,12 @@
 
 # LeopardWM
 
+> **Stacked Lab fork · 상하 듀얼 모니터용**
+> [한국어 사용법과 빌드 방법](docs/stacked-lab-ko.md) · [설정 파일](profiles/stacked-lab.toml)
+> Smooth를 유지하면서 Win + ← / →로 연속 이동하고 Win + ↑ / ↓로 위아래 작업공간을 맞바꿉니다. 교환 직후 아래쪽 창에서 계속 입력할 수 있습니다. 아래 원본 프로젝트의 설치 링크는 일반판을 배포합니다.
+>
+> This fork adds a portable profile for two vertically stacked monitors. Copy the profile beside the fork's daemon to enable held-arrow navigation. The upstream installer links below do not include these changes.
+
 [![CI](https://github.com/jcardama/LeopardWM/actions/workflows/ci.yml/badge.svg)](https://github.com/jcardama/LeopardWM/actions/workflows/ci.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 ![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D4)
