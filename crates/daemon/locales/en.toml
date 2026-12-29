@@ -468,6 +468,7 @@
 "hotkeys.command.focus_monitor_up" = "Focus monitor up"
 "hotkeys.command.focus_monitor_down" = "Focus monitor down"
 "hotkeys.command.focus_monitor_next" = "Focus monitor next"
+"hotkeys.command.swap_vertical_workspaces" = "Swap upper and lower workspaces"
 "hotkeys.command.move_to_monitor_left" = "Move to monitor left"
 "hotkeys.command.move_to_monitor_right" = "Move to monitor right"
 "hotkeys.command.move_to_monitor_up" = "Move to monitor up"

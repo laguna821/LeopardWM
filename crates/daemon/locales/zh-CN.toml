@@ -468,6 +468,7 @@
 "hotkeys.command.focus_monitor_up" = "聚焦上显示器"
 "hotkeys.command.focus_monitor_down" = "聚焦下显示器"
 "hotkeys.command.focus_monitor_next" = "聚焦下一个显示器"
+"hotkeys.command.swap_vertical_workspaces" = "交换上下显示器的工作区"
 "hotkeys.command.move_to_monitor_left" = "移到左显示器"
 "hotkeys.command.move_to_monitor_right" = "移到右显示器"
 "hotkeys.command.move_to_monitor_up" = "移到上显示器"

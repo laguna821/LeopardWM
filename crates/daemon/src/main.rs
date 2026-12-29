@@ -37,6 +37,7 @@ mod release;
 mod release_tests;
 mod scratchpad;
 mod settings;
+mod stacked;
 mod startup;
 mod state;
 mod sticky;
@@ -2653,6 +2654,11 @@ async fn handle_gesture_event(
             }
             {
                 let mut state = ctx.state.lock().await;
+                if matches!(cmd, IpcCommand::SwapVerticalWorkspaces)
+                    && !state.accept_swap_scroll(std::time::Instant::now())
+                {
+                    return false;
+                }
                 let Some(response) = handle_input_command(&mut state, cmd, foreground) else {
                     return false;
                 };
@@ -4588,17 +4594,7 @@ fn acquire_window_ownership(timeout: std::time::Duration) -> Result<()> {
 async fn main() -> Result<()> {
     let args = Args::parse();
 
-    // Reject a duplicate before bootstrap opens the opt-in capture artifact.
-    let ipc_pipe_names = pipe_name_candidates();
-    if check_already_running().await {
-        eprintln!("Error: Another leopardwm-daemon instance is already running.");
-        eprintln!("Use 'leopardwm-cli status' to check the running instance.");
-        eprintln!(
-            "[leopardwm] Another instance is already running (active pipe candidates: {})",
-            ipc_pipe_names.join(", ")
-        );
-        std::process::exit(1);
-    }
+    reject_duplicate_instance().await;
 
     acquire_window_ownership(std::time::Duration::from_secs(5))?;
 
@@ -4792,8 +4788,13 @@ async fn main() -> Result<()> {
         glazewm_compat: &mut glazewm_compat,
     };
 
+    let mut navigation = stacked::ArrowRepeat::default();
+    let stacked_lab = state.lock().await.stacked_lab;
     loop {
-        let Some(event) = event_rx.recv().await else {
+        let Some(event) = navigation
+            .next(&mut event_rx, ctx.hotkey_state, stacked_lab)
+            .await
+        else {
             state.lock().await.skip_orderly_quit_recovery = true;
             break;
         };
@@ -4951,4 +4952,18 @@ async fn main() -> Result<()> {
 
     info!("LeopardWM daemon shutting down.");
     Ok(())
+}
+
+async fn reject_duplicate_instance() {
+    // Reject a duplicate before bootstrap opens the opt-in capture artifact.
+    let ipc_pipe_names = pipe_name_candidates();
+    if check_already_running().await {
+        eprintln!("Error: Another leopardwm-daemon instance is already running.");
+        eprintln!("Use 'leopardwm-cli status' to check the running instance.");
+        eprintln!(
+            "[leopardwm] Another instance is already running (active pipe candidates: {})",
+            ipc_pipe_names.join(", ")
+        );
+        std::process::exit(1);
+    }
 }

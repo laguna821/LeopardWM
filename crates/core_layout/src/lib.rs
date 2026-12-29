@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod column;
 pub mod row;
+pub mod stacked;
 #[cfg(test)]
 mod tests;
 pub mod types;

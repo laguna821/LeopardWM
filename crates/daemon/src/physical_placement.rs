@@ -492,6 +492,16 @@ impl AppState {
     }
 
     fn is_projection_exempt(&self, placement: &WindowPlacement) -> bool {
+        // Live swap frames intentionally span the bezel. Projecting them
+        // onto the destination would shrink or park the moving windows.
+        if self.vertical_slide
+            && self
+                .layout_transition
+                .as_ref()
+                .is_some_and(|slide| slide.start_rects.contains_key(&placement.window_id))
+        {
+            return true;
+        }
         if placement.visibility != Visibility::Visible || placement.column_index == usize::MAX {
             return true;
         }

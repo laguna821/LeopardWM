@@ -282,7 +282,7 @@ struct PendingMigration {
     minimized_ids: Vec<u64>,
 }
 
-fn apply_reconciled_geometry_to_workspace(
+pub(crate) fn apply_reconciled_geometry_to_workspace(
     workspace: &mut Workspace,
     ws_idx: usize,
     params: &ScaledLayoutParams,

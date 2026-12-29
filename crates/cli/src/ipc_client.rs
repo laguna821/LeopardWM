@@ -68,6 +68,7 @@ pub(crate) fn command_may_move_focus(cmd: &IpcCommand) -> bool {
             | IpcCommand::FocusMonitorUp
             | IpcCommand::FocusMonitorDown
             | IpcCommand::FocusMonitorNext
+            | IpcCommand::SwapVerticalWorkspaces
             | IpcCommand::MoveWindowToMonitorLeft
             | IpcCommand::MoveWindowToMonitorRight
             | IpcCommand::MoveWindowToMonitorUp

@@ -336,6 +336,7 @@ impl AppState {
             .layout_transition
             .as_ref()
             .is_some_and(|transition| transition.defer_focus_border);
+        self.vertical_slide = false;
         self.layout_transition = None;
         self.pending_suppress_landing_focus_resync = false;
         deferred
@@ -361,6 +362,7 @@ impl AppState {
             .layout_transition
             .as_ref()
             .is_some_and(|transition| transition.suppress_landing_focus_resync);
+        self.vertical_slide = false;
         self.layout_transition = None;
         self.pending_suppress_landing_focus_resync = suppress;
     }

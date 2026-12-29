@@ -267,6 +267,9 @@ impl AppState {
     }
 
     pub(crate) fn state_file_path() -> std::path::PathBuf {
+        if let Some(profile) = crate::config::stacked_profile_path() {
+            return profile.with_file_name("stacked-lab-state.json");
+        }
         directories::ProjectDirs::from("", "", "leopardwm")
             .map(|dirs| dirs.data_dir().join("workspace-state.json"))
             .unwrap_or_else(|| std::path::PathBuf::from("workspace-state.json"))

@@ -74,6 +74,10 @@ fn test_simple_verbs_map_to_ipc() {
     for (verb, expected) in [
         ("align-column-left", IpcCommand::AlignColumnLeft),
         ("align-column-right", IpcCommand::AlignColumnRight),
+        (
+            "swap-vertical-workspaces",
+            IpcCommand::SwapVerticalWorkspaces,
+        ),
         ("nudge-left", IpcCommand::NudgeLeft),
         ("nudge-right", IpcCommand::NudgeRight),
         ("cycle-width", IpcCommand::CycleWidth),

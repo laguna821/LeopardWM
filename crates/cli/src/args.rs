@@ -111,6 +111,8 @@ pub(crate) enum Commands {
         #[arg(short, long)]
         delta: i32,
     },
+    /// Swap the active workspaces on two stacked monitors and focus the lower one
+    SwapVerticalWorkspaces,
     /// Focus a different monitor
     FocusMonitor {
         #[command(subcommand)]

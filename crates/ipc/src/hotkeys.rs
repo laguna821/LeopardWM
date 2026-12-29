@@ -399,6 +399,13 @@ pub fn hotkey_catalog() -> Vec<HotkeyAction> {
             HotkeyCategory::Monitor,
         ),
         action(
+            "swap_vertical_workspaces",
+            None,
+            "Swap upper and lower workspaces",
+            "Monitor focus",
+            HotkeyCategory::Monitor,
+        ),
+        action(
             "move_to_monitor_left",
             Some("Ctrl+Alt+Win+Shift+,"),
             "Move to monitor left",
@@ -710,6 +717,7 @@ pub fn command_for_action(id: &str) -> Option<crate::IpcCommand> {
         "focus_monitor_up" => IpcCommand::FocusMonitorUp,
         "focus_monitor_down" => IpcCommand::FocusMonitorDown,
         "focus_monitor_next" => IpcCommand::FocusMonitorNext,
+        "swap_vertical_workspaces" => IpcCommand::SwapVerticalWorkspaces,
         "move_to_monitor_left" => IpcCommand::MoveWindowToMonitorLeft,
         "move_to_monitor_right" => IpcCommand::MoveWindowToMonitorRight,
         "move_to_monitor_up" => IpcCommand::MoveWindowToMonitorUp,

@@ -511,6 +511,8 @@ pub enum IpcCommand {
     FocusMonitorDown,
     /// Focus the next monitor in position order, wrapping around. An additive v4 extension.
     FocusMonitorNext,
+    /// Exchange active workspaces on two stacked monitors; focus the lower one.
+    SwapVerticalWorkspaces,
     /// Move the focused window to the monitor on the left.
     MoveWindowToMonitorLeft,
     /// Move the focused window to the monitor on the right.
@@ -1206,6 +1208,7 @@ mod tests {
             IpcCommand::FocusMonitorLeft,
             IpcCommand::FocusMonitorRight,
             IpcCommand::FocusMonitorNext,
+            IpcCommand::SwapVerticalWorkspaces,
             IpcCommand::MoveWindowToMonitorLeft,
             IpcCommand::MoveWindowToMonitorRight,
             IpcCommand::Resize { delta: 100 },

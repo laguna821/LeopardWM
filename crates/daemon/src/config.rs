@@ -2938,8 +2938,21 @@ fn generate_default_config_content() -> String {
     leopardwm_ipc::config_template::render_default_config()
 }
 
+/// Only the optional portable build ships this file. Keep its settings and
+/// saved layout apart from the user's installed LeopardWM configuration.
+pub(crate) fn stacked_profile_path() -> Option<PathBuf> {
+    let path = std::env::current_exe()
+        .ok()?
+        .parent()?
+        .join("stacked-lab.toml");
+    path.is_file().then_some(path)
+}
+
 /// Get all possible config file paths in priority order.
 pub fn config_paths() -> Vec<PathBuf> {
+    if let Some(profile) = stacked_profile_path() {
+        return vec![profile];
+    }
     let mut paths = Vec::new();
 
     // 1. Windows standard: %APPDATA%/leopardwm/config/config.toml

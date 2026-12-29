@@ -482,6 +482,10 @@ pub(crate) struct AppState {
     pub(crate) focused_monitor: MonitorId,
     pub(crate) platform_config: PlatformConfig,
     pub(crate) config: Config,
+    pub(crate) stacked_lab: bool,
+    /// Allow live windows to cross the shared edge only during a vertical exchange.
+    pub(crate) vertical_slide: bool,
+    pub(crate) last_swap_scroll: Option<std::time::Instant>,
     pub(crate) compiled_rules: Vec<config::CompiledWindowRule>,
     pub(crate) scratchpad: Option<ScratchpadState>,
     /// Hidden scratchpad window whose off-screen park was deferred and has not
@@ -1171,6 +1175,9 @@ impl AppState {
             focused_monitor,
             platform_config: PlatformConfig::default(),
             config,
+            stacked_lab: config::stacked_profile_path().is_some(),
+            vertical_slide: false,
+            last_swap_scroll: None,
             compiled_rules,
             scratchpad: None,
             pending_hidden_scratchpad_park: None,

@@ -871,6 +871,54 @@ fn spawn_keyboard_hook_thread(
         })
 }
 
+fn live_modifiers() -> HeldModifiers {
+    unsafe {
+        HeldModifiers {
+            lctrl: GetAsyncKeyState(VK_LCONTROL) < 0,
+            rctrl: GetAsyncKeyState(VK_RCONTROL) < 0,
+            lalt: GetAsyncKeyState(VK_LMENU) < 0,
+            ralt: GetAsyncKeyState(VK_RMENU) < 0,
+            lshift: GetAsyncKeyState(VK_LSHIFT) < 0,
+            rshift: GetAsyncKeyState(VK_RSHIFT) < 0,
+            lwin: GetAsyncKeyState(VK_LWIN) < 0,
+            rwin: GetAsyncKeyState(VK_RWIN) < 0,
+            fn_mods: 0,
+        }
+    }
+}
+
+// A hold must never survive a modifier release/re-press, even if both events
+// occur between ticks. Menu masking sends injected Ctrl key-ups; ignore those.
+static PRESS_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+/// Verify a physical left/right press against the same hook bindings that
+/// matched it. Swallowed arrows are tracked by the hook itself; polling their
+/// asynchronous Windows state would miss them. No lock is held over a Win32 call.
+pub fn held_horizontal_arrow(id: HotkeyId, generation: u64) -> Option<u64> {
+    let vk = (id & 0xff) as u32;
+    if !matches!(vk, 0x25 | 0x27) || HOOK_RECORDING.load(Ordering::SeqCst) {
+        return None;
+    }
+    let epoch = PRESS_EPOCH.load(Ordering::SeqCst);
+    let held = live_modifiers();
+    if !(held.lwin || held.rwin || ((held.lalt || held.ralt) && (held.lctrl || held.rctrl))) {
+        return None;
+    }
+    if !HOOK_HELD
+        .lock()
+        .unwrap_or_else(recover_poisoned_mutex)
+        .physical
+        .contains(&(vk as i32))
+    {
+        return None;
+    }
+    let bindings = HOOK_BINDS.lock().unwrap_or_else(recover_poisoned_mutex);
+    (bindings.generation == generation
+        && find_bind(&bindings.binds, held, vk).is_some_and(|b| b.id == id)
+        && PRESS_EPOCH.load(Ordering::SeqCst) == epoch)
+        .then_some(epoch)
+}
+
 /// Low-level keyboard hook callback. Wrapped in `catch_unwind` so a panic can't
 /// unwind across the FFI boundary.
 unsafe extern "system" fn keyboard_ll_hook_proc(
@@ -911,17 +959,7 @@ unsafe fn keyboard_ll_hook_inner(ncode: i32, wparam: WPARAM, lparam: LPARAM) -> 
     // looks the overview up again once matching is done.
     let overview_open_at_match = crate::overview::input_target().is_some();
     let held = if msg == KeyMsg::Down {
-        HeldModifiers {
-            lctrl: GetAsyncKeyState(VK_LCONTROL) < 0,
-            rctrl: GetAsyncKeyState(VK_RCONTROL) < 0,
-            lalt: GetAsyncKeyState(VK_LMENU) < 0,
-            ralt: GetAsyncKeyState(VK_RMENU) < 0,
-            lshift: GetAsyncKeyState(VK_LSHIFT) < 0,
-            rshift: GetAsyncKeyState(VK_RSHIFT) < 0,
-            lwin: GetAsyncKeyState(VK_LWIN) < 0,
-            rwin: GetAsyncKeyState(VK_RWIN) < 0,
-            fn_mods: 0,
-        }
+        live_modifiers()
     } else {
         HeldModifiers::default()
     };
@@ -1029,6 +1067,11 @@ fn route_key(
 
 fn decide_key_up(kb: &KBDLLHOOKSTRUCT, recording: bool) -> Action {
     let vk = kb.vkCode;
+    if !kb.flags.contains(LLKHF_INJECTED)
+        && (is_modifier_vk(vk as i32) || matches!(vk, 0x25 | 0x27))
+    {
+        PRESS_EPOCH.fetch_add(1, Ordering::SeqCst);
+    }
     let fn_held = *HOOK_FN_HELD.lock().unwrap_or_else(recover_poisoned_mutex);
     let recording_fn_held = *HOOK_RECORDING_FN_HELD
         .lock()
@@ -1084,6 +1127,9 @@ fn decide_key_down(kb: &KBDLLHOOKSTRUCT, recording: bool, mut held: HeldModifier
             .press(vk as i32, injected)
         && !acts_as_fn_modifier;
 
+    if !injected && (is_new_press || is_modifier_vk(vk as i32)) {
+        PRESS_EPOCH.fetch_add(1, Ordering::SeqCst);
+    }
     if is_new_press && kb.dwExtraInfo != crate::user_press::SELF_INJECTED_INPUT_TAG {
         crate::user_press::record_user_press();
     }

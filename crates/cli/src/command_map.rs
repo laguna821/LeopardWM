@@ -74,6 +74,7 @@ pub(crate) fn to_ipc_command(cmd: &Commands) -> IpcCommand {
             ConsumeDirection::Right => IpcCommand::ConsumeFromRight,
         },
         Commands::Resize { delta } => IpcCommand::Resize { delta: *delta },
+        Commands::SwapVerticalWorkspaces => IpcCommand::SwapVerticalWorkspaces,
         Commands::FocusMonitor { direction } => match direction {
             FocusMonitorTarget::Left => IpcCommand::FocusMonitorLeft,
             FocusMonitorTarget::Right => IpcCommand::FocusMonitorRight,

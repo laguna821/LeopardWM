@@ -191,6 +191,7 @@ fn is_focus_navigation(cmd: &IpcCommand) -> bool {
             | FocusMonitorUp
             | FocusMonitorDown
             | FocusMonitorNext
+            | SwapVerticalWorkspaces
             | MoveWindowToMonitorLeft
             | MoveWindowToMonitorRight
             | MoveWindowToMonitorUp
@@ -1147,6 +1148,12 @@ impl AppState {
     }
 
     fn handle_command_inner(&mut self, cmd: IpcCommand) -> IpcResponse {
+        if self.stacked_lab && matches!(cmd, IpcCommand::FocusLeft | IpcCommand::FocusRight) {
+            if self.paused || self.drag_state.is_some() || self.overview_open {
+                return IpcResponse::Ok;
+            }
+            self.select_lower_strip();
+        }
         if is_focus_navigation(&cmd) {
             self.pending_sticky_refocus = None;
         }
@@ -1254,6 +1261,7 @@ impl AppState {
             IpcCommand::FocusMonitorUp => self.focus_monitor(monitor_above, "up"),
             IpcCommand::FocusMonitorDown => self.focus_monitor(monitor_below, "down"),
             IpcCommand::FocusMonitorNext => self.focus_monitor(monitor_next, "next"),
+            IpcCommand::SwapVerticalWorkspaces => self.swap_vertical_workspaces(),
             IpcCommand::MoveWindowToMonitorLeft => self.dispatch_horizontal_monitor_move(cross_selector, false),
             IpcCommand::MoveWindowToMonitorRight => self.dispatch_horizontal_monitor_move(cross_selector, true),
             IpcCommand::MoveWindowToMonitorUp => self.move_to_monitor(None, monitor_above, "up"),

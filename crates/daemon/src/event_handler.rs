@@ -2596,6 +2596,10 @@ impl AppState {
             "Attempting foreground handoff for window {} to the focus placeholder: {}",
             hwnd, reason
         );
+        self.release_foreground_to_placeholder(hwnd);
+    }
+
+    pub(crate) fn release_foreground_to_placeholder(&mut self, hwnd: u64) {
         let work_area = self
             .monitors
             .get(&self.focused_monitor)
